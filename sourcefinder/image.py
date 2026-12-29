@@ -1139,6 +1139,86 @@ class ImageData(object):
             all_indices_above_det_thr,
         )
 
+    def _measure_labelled_islands(self, labelled_data, labels=None):
+        """Derive the properties of islands that were detected elsewhere.
+
+        This is needed when the islands come from a separate detection image.
+
+        Parameters
+        ----------
+        labelled_data : np.ndarray
+            Labelled island map, with the same shape as the observational
+            image.
+        labels : np.ndarray, default: None
+            1D array with the labels of the islands to use. By default, all
+            nonzero labels in labelled_data are used.
+
+        Returns
+        -------
+        tuple
+            The labels that can be measured, the number of those labels, and
+            for each of them the position of the maximum, the maximum, the
+            number of pixels and the bounding box indices. See label_islands
+            for a description of these arrays.
+
+        """
+        labelled_data = np.asarray(labelled_data).astype(np.int32, copy=False)
+        if labels is None:
+            labels = np.unique(labelled_data)
+            labels = labels[labels != 0]
+        labels = np.asarray(labels, dtype=np.int32)
+        labels = labels[np.isin(labels, labelled_data)]
+
+        # Pixels that are masked in this image, but not in the detection image,
+        # have no usable value. Islands with such pixels cannot be measured.
+        masked = np.ma.getmaskarray(self.data_bgsubbed) | np.ma.getmaskarray(
+            self.rmsmap
+        )
+        unusable = np.isin(labels, np.unique(labelled_data[masked]))
+        if unusable.any():
+            logger.warning(
+                "Skipping %d islands with masked pixels", unusable.sum()
+            )
+            labels = labels[~unusable]
+
+        num_islands = labels.size
+        slices = ndimage.find_objects(labelled_data)
+        indices = ImageData.slices_to_indices(
+            [slices[label - 1] for label in labels]
+        )
+        maxposs = np.empty((num_islands, 2), dtype=np.int32)
+        dummy = np.empty_like(maxposs)
+        maxis = np.empty(num_islands, dtype=np.float32)
+        npixs = np.empty(num_islands, dtype=np.int32)
+
+        ImageData.extract_parms_image_slice(
+            self.data_bgsubbed.data.astype(dtype=np.float32, copy=False),
+            indices,
+            labelled_data,
+            labels,
+            dummy,
+            maxposs,
+            maxis,
+            npixs,
+        )
+
+        # A source can be absent in this image. If none of the pixels is above
+        # the background there is nothing to measure.
+        positive = maxis > 0
+        if not positive.all():
+            logger.warning(
+                "Skipping %d islands without positive pixels",
+                num_islands - positive.sum(),
+            )
+        return (
+            labels[positive],
+            positive.sum(),
+            maxposs[positive],
+            maxis[positive],
+            npixs[positive],
+            indices[positive],
+        )
+
     @staticmethod
     def fit_islands(
         fudge_max_pix_factor, beamsize, correlation_lengths, fixed, island
@@ -1269,7 +1349,7 @@ class ImageData(object):
         detectionthresholdmap,
         analysisthresholdmap,
         labelled_data=None,
-        labels=np.array([], dtype=np.int32),
+        labels=None,
     ):
         """Run Python-based source extraction on this image.
 
@@ -1291,9 +1371,10 @@ class ImageData(object):
         labelled_data : np.ndarray, optional, default=None
             Labelled island map (output of np.ndimage.label()). Will be
             calculated automatically if not provided.
-        labels : np.ndarray, optional, default=np.array([], dtype=np.int32)
+        labels : np.ndarray, optional, default=None
             Array of integers representing the labels in the island map to use
-            for fitting.
+            for fitting. Only used in combination with labelled_data. By
+            default, all labels in labelled_data are used.
 
         Returns
         -------
@@ -1307,8 +1388,6 @@ class ImageData(object):
         https://doi.org/10.1016/j.ascom.2015.03.002
 
         """
-        # Map our chunks onto a list of islands.
-
         if labelled_data is None:
             (
                 labels,
@@ -1319,6 +1398,17 @@ class ImageData(object):
                 npixs,
                 indices,
             ) = self.label_islands(detectionthresholdmap, analysisthresholdmap)
+        else:
+            # The islands were detected in another image, so derive their
+            # properties from the pixel values in this image.
+            (
+                labels,
+                num_islands,
+                maxposs,
+                maxis,
+                npixs,
+                indices,
+            ) = self._measure_labelled_islands(labelled_data, labels)
 
         if self.conf.image.deblend_nthresh or not self.conf.image.vectorized:
             results = containers.ExtractionResults()
