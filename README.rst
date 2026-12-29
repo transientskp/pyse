@@ -44,6 +44,21 @@ PySE has an entry on PyPI:
 PySE is compatible with Python 3.10 or up.
 
 
+Using PySE with multiprocessing
+-------------------------------
+
+PySE uses Numba, which starts its threads as soon as PySE is imported. On Linux
+these are normally GNU OpenMP threads, which do not work in a process that is
+forked afterwards. PySE raises a ``RuntimeError`` in that case. There are two
+ways to avoid this:
+
+- Use the ``spawn`` or ``forkserver`` start method of ``multiprocessing``.
+  ``forkserver`` is the default on Linux since Python 3.14.
+- Set the environment variable ``NUMBA_THREADING_LAYER`` to ``workqueue`` before
+  PySE is imported. Do not do this if you call PySE from several threads at the
+  same time, since ``workqueue`` does not support that.
+
+
 License
 -------
 

@@ -59,6 +59,8 @@ class ImageData(object):
         wcs,
         conf: Conf = Conf(image=ImgConf(), export=ExportSettings()),
     ):
+        utils.check_fork_safety()
+
         # Do data, wcs and beam need deepcopy?
         # Probably not (memory overhead, in particular for data),
         # but then the user shouldn't change them outside ImageData in the

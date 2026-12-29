@@ -3,6 +3,10 @@ This module contain utilities for the source finding routines
 """
 
 import math
+import os
+import sys
+
+import numba
 import numpy as np
 from numbers import Real
 import scipy.integrate
@@ -12,6 +16,39 @@ from sourcefinder.gaussian import gaussian
 from sourcefinder.utility import coordinates
 
 from numba import njit, prange, guvectorize
+
+# The process that imported PySE, which is also the process where Numba started
+# its threads.
+_IMPORT_PID = os.getpid()
+
+
+def check_fork_safety():
+    """Raise an exception if Numba cannot run in this process.
+
+    Numba starts its threads when PySE is imported. On Linux it normally uses
+    GNU OpenMP for this, which does not survive a fork: it terminates the
+    child process as soon as that runs any parallel code. The parent process
+    often keeps waiting for a result, e.g. when it uses a multiprocessing.Pool.
+    An exception can at least be reported and handled.
+
+    Raises
+    ------
+    RuntimeError
+        If this process was forked after PySE was imported, and the threading
+        layer of Numba does not support that.
+
+    """
+    if os.getpid() == _IMPORT_PID or not sys.platform.startswith("linux"):
+        return
+    if numba.threading_layer() != "omp":
+        return
+    raise RuntimeError(
+        "PySE was imported before this process was forked, which the OpenMP "
+        "threading layer of Numba does not support. Either set the environment "
+        "variable NUMBA_THREADING_LAYER to 'workqueue' before PySE is "
+        "imported, or use the 'spawn' or 'forkserver' start method of "
+        "multiprocessing."
+    )
 
 
 def generate_subthresholds(min_value, max_value, num_thresholds):
