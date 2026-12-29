@@ -388,9 +388,7 @@ class ImageData(object):
                 grid = f_grid
 
         if self.conf.image.interpolate_order == 1:
-            my_map[inds[0] : inds[1], inds[2] : inds[3]] = (
-                utils.two_step_interp(grid, my_xdim, my_ydim)
-            )
+            interpolated = utils.two_step_interp(grid, my_xdim, my_ydim)
         else:
             # This condition is there to make sure we actually have some
             # unmasked patch of the image to fill.
@@ -398,14 +396,32 @@ class ImageData(object):
             slicey = slice(-0.5, -0.5 + grid.shape[1], 1j * my_ydim)
 
             # Bicubic spline interpolation
-            my_map[inds[0] : inds[1], inds[2] : inds[3]] = (
-                ndimage.map_coordinates(
-                    grid,
-                    np.mgrid[slicex, slicey],
-                    mode="nearest",
-                    order=self.conf.image.interpolate_order,
-                )
+            interpolated = ndimage.map_coordinates(
+                grid,
+                np.mgrid[slicex, slicey],
+                mode="nearest",
+                order=self.conf.image.interpolate_order,
             )
+        # Assigning to a slice also unmasks it.
+        my_map[inds[0] : inds[1], inds[2] : inds[3]] = interpolated
+
+        # The grid covers a frame that can be smaller than the unmasked part
+        # of the image, see __grids. Extend the values at the edges of that
+        # frame outwards. Without this, the border around the frame would have
+        # a zero background and a noise that is unrelated to its surroundings,
+        # which leads to spurious detections.
+        my_map = np.ma.MaskedArray(
+            np.pad(
+                interpolated,
+                (
+                    (inds[0], self.data.shape[0] - inds[1]),
+                    (inds[2], self.data.shape[1] - inds[3]),
+                ),
+                mode="edge",
+            ),
+            mask=my_map.mask,
+            dtype=np.float32,
+        )
 
         # If the input grid was entirely masked, then the output map must
         # also be masked: there's no useful data here. We don't search for

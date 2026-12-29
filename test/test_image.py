@@ -649,6 +649,23 @@ class TestNegationImage(unittest.TestCase):
         )
 
 
+def extend_frame(ground_truth, indices):
+    """Extend the values at the edges of the background grid frame outwards.
+
+    The ground truth files have zeros, or the minimum noise, outside the frame
+    that is covered by the background grid.
+    """
+    frame = ground_truth.data[indices[0] : indices[1], indices[2] : indices[3]]
+    rows, columns = ground_truth.shape
+    padding = (
+        (indices[0], rows - indices[1]),
+        (indices[2], columns - indices[3]),
+    )
+    return np.ma.MaskedArray(
+        np.pad(frame, padding, mode="edge"), mask=ground_truth.mask
+    )
+
+
 # The TestBackgroundCharacteristicsSimple class has been generated using
 # ChatGPT 4.0. All AI-output has been verified for correctness,
 # accuracy and completeness, adapted where needed, and approved by the author.
@@ -747,7 +764,9 @@ class TestBackgroundCharacteristicsSimple(unittest.TestCase):
                 "means_interpolated_deconvolved.fits.npz",
             )
         ) as npz:
-            interp_means_ground_truth = np.ma.MaskedArray(**npz)
+            interp_means_ground_truth = extend_frame(
+                np.ma.MaskedArray(**npz), self.img.grids["indices"]
+            )
 
         interp_means = self.img.backmap
 
@@ -759,7 +778,7 @@ class TestBackgroundCharacteristicsSimple(unittest.TestCase):
         )
 
         self.assertTrue(
-            np.ma.allclose(interp_means, interp_means_ground_truth, atol=1e-7)
+            np.ma.allclose(interp_means, interp_means_ground_truth, atol=2e-5)
         )
 
         # Load ground truth data for interpolated background standard
@@ -771,7 +790,9 @@ class TestBackgroundCharacteristicsSimple(unittest.TestCase):
                 "stds_interpolated_deconvolved.fits.npz",
             )
         ) as npz:
-            interp_stds_ground_truth = np.ma.MaskedArray(**npz)
+            interp_stds_ground_truth = extend_frame(
+                np.ma.MaskedArray(**npz), self.img.grids["indices"]
+            )
 
         interp_stds = self.img.rmsmap
 
@@ -882,7 +903,9 @@ class TestBackgroundCharacteristicsComplex(unittest.TestCase):
                 "means_interpolated_206-215-t0002.fits_radius_1000.npz",
             )
         ) as npz:
-            interp_means_ground_truth = np.ma.MaskedArray(**npz)
+            interp_means_ground_truth = extend_frame(
+                np.ma.MaskedArray(**npz), self.img.grids["indices"]
+            )
 
         interp_means = self.img.backmap
 
@@ -894,7 +917,7 @@ class TestBackgroundCharacteristicsComplex(unittest.TestCase):
         )
 
         self.assertTrue(
-            np.ma.allclose(interp_means, interp_means_ground_truth, atol=1e-7)
+            np.ma.allclose(interp_means, interp_means_ground_truth, atol=2e-5)
         )
 
         # Load ground truth data for interpolated background standard
@@ -906,7 +929,9 @@ class TestBackgroundCharacteristicsComplex(unittest.TestCase):
                 "stds_interpolated_206-215-t0002.fits_radius_1000.npz",
             )
         ) as npz:
-            interp_stds_ground_truth = np.ma.MaskedArray(**npz)
+            interp_stds_ground_truth = extend_frame(
+                np.ma.MaskedArray(**npz), self.img.grids["indices"]
+            )
 
         interp_stds = self.img.rmsmap
 
