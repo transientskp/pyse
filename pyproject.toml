@@ -33,7 +33,7 @@ dependencies = [
 docs = [
     "numpydoc",
     "pydata-sphinx-theme",
-    "sphinx",
+    "sphinx<9",  # enum-tools does not support Sphinx 9 yet
     "sphinx-autoapi",
     "sphinx-argparse",
 ]
