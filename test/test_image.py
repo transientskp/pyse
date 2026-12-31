@@ -7,7 +7,7 @@ from sourcefinder.accessors.fitsimage import FitsImage
 from sourcefinder.config import Conf, ImgConf, ExportSettings
 from test.conftest import DATAPATH
 from sourcefinder.testutil.decorators import requires_data
-from sourcefinder.testutil.mock import SyntheticImage
+from sourcefinder.testutil.mock import SyntheticImage, make_wcs
 
 import sourcefinder
 from sourcefinder.image import ImageData
@@ -308,6 +308,53 @@ class TestFitFixedPositions(unittest.TestCase):
         )
         print(results)
         self.assertFalse(results)
+
+
+class TestSourceDataFrame(unittest.TestCase):
+    def extract(self, amplitude, *, vectorized, deblend_nthresh):
+        x, y = np.indices((96, 96), dtype=np.float32)
+        data = amplitude * np.exp(
+            -((x - 45.1) ** 2 / 12 + (y - 55.15) ** 2 / 9)
+        )
+        conf = Conf(
+            image=ImgConf(
+                detection_thr=5,
+                analysis_thr=3,
+                rms_filter=0.0,
+                vectorized=vectorized,
+                deblend_nthresh=deblend_nthresh,
+                ns_sys_err=0.25,
+                ew_sys_err=0.125,
+            ),
+            export=ExportSettings(
+                pandas_df=True,
+                source_params=["ns_sys_err", "peak", "ew_sys_err"],
+            ),
+        )
+        image = ImageData(
+            data, (1.5, 1.0, 0.0), make_wcs(crpix=(48.0, 48.0)), conf=conf
+        )
+        return image.extract(
+            noisemap=np.ma.array(np.ones_like(data), mask=False),
+            bgmap=np.ma.array(np.zeros_like(data), mask=False),
+        )
+
+    def test_deblended_columns_and_values(self):
+        frame = self.extract(21.0, vectorized=True, deblend_nthresh=8)
+        self.assertEqual(
+            list(frame.columns), ["ns_sys_err", "peak", "ew_sys_err"]
+        )
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame["ns_sys_err"].iloc[0], 0.25)
+        self.assertEqual(frame["ew_sys_err"].iloc[0], 0.125)
+        self.assertGreater(frame["peak"].iloc[0], 5)
+
+    def test_empty_nonvectorized_frame_keeps_columns(self):
+        frame = self.extract(4.0, vectorized=False, deblend_nthresh=0)
+        self.assertTrue(frame.empty)
+        self.assertEqual(
+            list(frame.columns), ["ns_sys_err", "peak", "ew_sys_err"]
+        )
 
 
 class TestSimpleImageSourceFind(unittest.TestCase):

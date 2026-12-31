@@ -1647,7 +1647,7 @@ class Detection(object):
             """
             # Handle special case of ns_sys_err and ew_sys_err
             if param_name == "ns_sys_err":
-                return conf.image.ew_sys_err
+                return conf.image.ns_sys_err
             if param_name == "ew_sys_err":
                 return conf.image.ew_sys_err
 
