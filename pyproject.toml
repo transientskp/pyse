@@ -33,7 +33,7 @@ dependencies = [
 docs = [
     "numpydoc",
     "pydata-sphinx-theme",
-    "sphinx",
+    "sphinx<9",  # enum_tools.autoenum imports the old autodoc logger
     "sphinx-autoapi",
     "sphinx-argparse",
 ]
