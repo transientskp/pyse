@@ -1544,6 +1544,8 @@ class ImageData(object):
             serialized_results = [
                 r.serialize(self.conf, every_parm=True) for r in results
             ]
-            return pd.DataFrame(serialized_results)
+            return pd.DataFrame(
+                serialized_results, columns=self.conf.export.source_params
+            )
         else:
             return results
